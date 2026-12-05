@@ -46,7 +46,7 @@ def get(url, token):
     headers = {"Accept": "application/vnd.github+json",
                "X-GitHub-Api-Version": "2022-11-28",
                "Authorization": f"Bearer {token}"}
-    return requests.get(url, headers=headers)
+    return requests.get(url, headers=headers, timeout=60)
 
 
 def link(runid, config):
@@ -178,7 +178,11 @@ def test_run(binfo, rinfo, cbarg, config, start):
         prev_runid = cbarg.prev_runid
 
     while datetime.datetime.now() < end:
-        res = get_results(config, cbarg, prev_runid)
+        try:
+            res = get_results(config, cbarg, prev_runid)
+        except requests.exceptions.RequestException as e:
+            print("GitHub API request failed, will retry:", e)
+            res = None
         if res:
             print("Got result:", res)
             return res
