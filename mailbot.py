@@ -245,6 +245,27 @@ class DocRefs:
 # Email
 #
 
+def _email_addr(hdr):
+    """ Lowercased addr-spec of a header holding exactly one address, else '' """
+    addrs = email.utils.getaddresses([str(hdr or '')])
+    if len(addrs) != 1:
+        return ''
+    addr = addrs[0][1].strip().lower()
+    return addr if '@' in addr else ''
+
+
+def _author_addrs(msg):
+    """ Addresses the author of a posting may follow up from """
+    addr = _email_addr(msg.get('From'))
+    addrs = {addr}
+    # Kernel.org's B4 web relay rewrites From: to devnull+...@kernel.org
+    # for DMARC and puts the real author in Reply-To:.
+    if addr.startswith('devnull+') and addr.endswith('@kernel.org'):
+        addrs.add(_email_addr(msg.get('Reply-To')))
+    addrs.discard('')
+    return addrs
+
+
 class MlEmail:
     def __init__(self, msg_path):
         self.msg = None
@@ -262,6 +283,7 @@ class MlEmail:
         self._dkim_ok = None
         self._series_id = None
         self._series_author = None
+        self._series_author_addrs = set()
         self._authorized = None
 
     def __eq__(self, other):
@@ -354,8 +376,13 @@ class MlEmail:
     def auto_actions(self):
         return self.user_bot() or self.auto_awaiting_upstream()
 
+    def _is_author(self, author):
+        # Exact match first, so no From: that matched before stops matching
+        sender = self.msg.get("From")
+        return author == sender or _email_addr(sender) in self._series_author_addrs
+
     def self_reply(self, pw):
-        return self.get_thread_author(pw) == self.msg.get("From")
+        return self._is_author(self.get_thread_author(pw))
 
     def dkim_ok(self):
         if self._dkim_ok is None:
@@ -391,8 +418,9 @@ class MlEmail:
                 data = r.content.decode('utf-8')
                 msg = email.message_from_string(data, policy=default)
                 self._series_author = msg.get('From')
+                self._series_author_addrs = _author_addrs(msg)
 
-                author_reply = self._series_author == self.msg.get("From")
+                author_reply = self._is_author(self._series_author)
 
                 print('', 'Series-id:', self._series_id)
                 print('', 'Series-author:', f'"{self._series_author}"', f'"{self.msg.get("From")}"',
