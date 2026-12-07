@@ -25,12 +25,16 @@ class Person:
                 name_email = name_email[idx + 1:-1]
             name = ''
             email = name_email
-        if '+' in email and email.find('+') < email.find('@'):
-            pidx = email.find('+')
-            didx = email.find('@')
-            email = email[:idx] + email[didx:]
 
         return name, email
+
+    @staticmethod
+    def email_drop_tag(email):
+        """ Drop the sub-address: user+tag@domain -> user@domain """
+        local, at, domain = email.rpartition('@')
+        if not at or '+' not in local:
+            return email
+        return local[:local.find('+')] + at + domain
 
     def __repr__(self):
         return f"Person('{self.name}', '{self.email}')"
@@ -39,7 +43,9 @@ class Person:
         if self.name_email == other:
             return True
         _, email = self.name_email_split(other)
-        return self.email == email
+        if self.email == email:
+            return True
+        return self.email_drop_tag(self.email) == self.email_drop_tag(email)
 
 
 class Maintainers:
@@ -124,13 +130,12 @@ class MaintainersEntry:
         self._file_match = []
         self._file_pfx = []
         for F in self.files:
-            # Strip trailing wildcard, it's implicit and slows down the match
-            if F.endswith('*'):
-                F = F[:-1]
-            if '?' in F or '*' in F or '[' in F:
+            # A trailing wildcard on a plain prefix is implicit and slows down the match
+            pfx = F[:-1] if F.endswith('*') else F
+            if '?' in pfx or '*' in pfx or '[' in pfx:
                 self._file_match.append(F)
             else:
-                self._file_pfx.append(F)
+                self._file_pfx.append(pfx)
 
     def __repr__(self):
         return f"MaintainersEntry('{self.title}')"

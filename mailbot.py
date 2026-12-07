@@ -245,6 +245,11 @@ class DocRefs:
 # Email
 #
 
+def _pw_act_clean(act):
+    """ Drop quoted-printable leftovers, e.g. 'cr=', 'cr=20', 'cr=0A=' """
+    return re.sub(r'(=[0-9A-Fa-f]{2}|=)+$', '', act.strip()).strip()
+
+
 def _email_addr(hdr):
     """ Lowercased addr-spec of a header holding exactly one address, else '' """
     addrs = email.utils.getaddresses([str(hdr or '')])
@@ -303,7 +308,7 @@ class MlEmail:
         Email is hard, get_body() doesn't decode base64, get_payload() does but
         it's too MIME-aware. Luckily ML traffic is not multi-part 99% of the time.
         And it's not base64 90% of the time. So hopefully we'll cover 99.9% here..
-        When the part is base64-encoded, decode it with get_content().
+        When the part is base64 or quoted-printable, decode it with get_content().
         """
         if self.msg.is_multipart():
             body = self.msg.get_body(preferencelist=('plain',))
@@ -313,8 +318,13 @@ class MlEmail:
             body = self.msg
 
         try:
-            if body.get('Content-Transfer-Encoding', '').strip().lower() == 'base64':
-                return body.get_content()
+            cte = body.get('Content-Transfer-Encoding', '').strip().lower()
+            if cte in ('base64', 'quoted-printable'):
+                try:
+                    return body.get_content()
+                except LookupError:
+                    # Unknown charset: don't lose the commands
+                    return body.get_payload(decode=True).decode('utf-8', errors='replace')
             if body is self.msg:
                 return body.get_payload()
             return body.as_string()
@@ -466,7 +476,7 @@ class MlEmail:
             for line in lines:
                 if line.startswith('pw-bot:'):
                     self.actions.append(line)
-                    self.pw_act.append(line[7:].strip())
+                    self.pw_act.append(_pw_act_clean(line[7:]))
                 elif line.startswith('doc-bot:'):
                     self.actions.append(line)
                     self.dr_act.append(line[8:].strip())

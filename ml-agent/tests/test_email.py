@@ -8,11 +8,13 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from ml_email import (
     extract_bracket_contents, extract_title, extract_version,
     is_submission, is_resubmission_candidate, is_reply,
     extract_pv_bot_tags, split_from, parse_email_str,
 )
+from core.maintainers import MaintainersEntry, Person
 
 
 def _make_msg(subject="test", from_hdr="Test <t@t.com>",
@@ -215,6 +217,12 @@ class TestSplitFrom(unittest.TestCase):
         self.assertEqual(name, "")
         self.assertEqual(em, "bare@example.com")
 
+    def test_plus_tag_kept(self):
+        for hdr in ("A <a+tag@example.com>", "a+tag@example.com",
+                    "<a+tag@example.com>"):
+            _, em = split_from(hdr)
+            self.assertEqual(em, "a+tag@example.com")
+
     def test_angle_only(self):
         name, em = split_from("<bare@example.com>")
         self.assertEqual(name, "")
@@ -229,6 +237,57 @@ class TestSplitFrom(unittest.TestCase):
         name, em = split_from(None)
         self.assertEqual(name, "")
         self.assertEqual(em, "")
+
+
+class TestPerson(unittest.TestCase):
+    def test_drop_tag(self):
+        self.assertEqual(Person.email_drop_tag("john+x@a.com"), "john@a.com")
+        self.assertEqual(Person.email_drop_tag("a+b+c@d.e"), "a@d.e")
+        self.assertEqual(Person.email_drop_tag("john@a.com"), "john@a.com")
+        self.assertEqual(Person.email_drop_tag("no+at"), "no+at")
+
+    def test_eq_with_and_without_tag(self):
+        p = Person("John <john+netdev@a.com>")
+        self.assertEqual(p, "john+netdev@a.com")
+        self.assertEqual(p, "john@a.com")
+        self.assertEqual(p, "J <john+other@a.com>")
+        self.assertEqual(Person("john@a.com"), "J <john+x@a.com>")
+        self.assertNotEqual(p, "jo@a.com")
+
+
+class TestMaintainersEntry(unittest.TestCase):
+    def setUp(self):
+        self.entry = MaintainersEntry([
+            "NETWORKING",
+            "M:\tJohn <john+netdev@a.com>",
+            "F:\tnet/core/*sock*",
+            "F:\tnet/ipv4/tcp*.c",
+            "F:\tdrivers/net/*",
+            "F:\tinclude/net/tcp.h",
+        ])
+
+    def test_multiple_wildcards(self):
+        self.assertTrue(self.entry.match_path("net/core/sock.c"))
+        self.assertTrue(self.entry.match_path("net/core/skmsg_sock.c"))
+        self.assertFalse(self.entry.match_path("net/core/dev.c"))
+
+    def test_inner_wildcard(self):
+        self.assertTrue(self.entry.match_path("net/ipv4/tcp_input.c"))
+        self.assertFalse(self.entry.match_path("net/ipv4/udp.c"))
+        self.assertFalse(self.entry.match_path("net/ipv4/tcp_input.h"))
+
+    def test_trailing_wildcard_prefix(self):
+        self.assertTrue(self.entry.match_path("drivers/net/dummy.c"))
+        self.assertTrue(self.entry.match_path("drivers/net/bonding/bond_main.c"))
+        self.assertFalse(self.entry.match_path("drivers/netdevsim/dev.c"))
+
+    def test_exact_file(self):
+        self.assertTrue(self.entry.match_path("include/net/tcp.h"))
+        self.assertFalse(self.entry.match_path("include/net/udp.h"))
+
+    def test_owner(self):
+        self.assertTrue(self.entry.match_owner("john@a.com"))
+        self.assertFalse(self.entry.match_owner("jane@a.com"))
 
 
 if __name__ == '__main__':
