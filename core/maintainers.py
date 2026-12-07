@@ -130,13 +130,12 @@ class MaintainersEntry:
         self._file_match = []
         self._file_pfx = []
         for F in self.files:
-            # Strip trailing wildcard, it's implicit and slows down the match
-            if F.endswith('*'):
-                F = F[:-1]
-            if '?' in F or '*' in F or '[' in F:
+            # A trailing wildcard on a plain prefix is implicit and slows down the match
+            pfx = F[:-1] if F.endswith('*') else F
+            if '?' in pfx or '*' in pfx or '[' in pfx:
                 self._file_match.append(F)
             else:
-                self._file_pfx.append(F)
+                self._file_pfx.append(pfx)
 
     def __repr__(self):
         return f"MaintainersEntry('{self.title}')"
