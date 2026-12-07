@@ -25,12 +25,16 @@ class Person:
                 name_email = name_email[idx + 1:-1]
             name = ''
             email = name_email
-        if '+' in email and email.find('+') < email.find('@'):
-            pidx = email.find('+')
-            didx = email.find('@')
-            email = email[:idx] + email[didx:]
 
         return name, email
+
+    @staticmethod
+    def email_drop_tag(email):
+        """ Drop the sub-address: user+tag@domain -> user@domain """
+        local, at, domain = email.rpartition('@')
+        if not at or '+' not in local:
+            return email
+        return local[:local.find('+')] + at + domain
 
     def __repr__(self):
         return f"Person('{self.name}', '{self.email}')"
@@ -39,7 +43,9 @@ class Person:
         if self.name_email == other:
             return True
         _, email = self.name_email_split(other)
-        return self.email == email
+        if self.email == email:
+            return True
+        return self.email_drop_tag(self.email) == self.email_drop_tag(email)
 
 
 class Maintainers:

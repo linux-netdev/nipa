@@ -215,6 +215,12 @@ class TestSplitFrom(unittest.TestCase):
         self.assertEqual(name, "")
         self.assertEqual(em, "bare@example.com")
 
+    def test_plus_tag_kept(self):
+        for hdr in ("A <a+tag@example.com>", "a+tag@example.com",
+                    "<a+tag@example.com>"):
+            _, em = split_from(hdr)
+            self.assertEqual(em, "a+tag@example.com")
+
     def test_angle_only(self):
         name, em = split_from("<bare@example.com>")
         self.assertEqual(name, "")
