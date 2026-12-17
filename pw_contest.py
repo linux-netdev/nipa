@@ -5,6 +5,7 @@ import configparser
 import datetime
 import json
 import os
+import requests
 import sys
 import time
 
@@ -248,6 +249,9 @@ def _patch_state_update(pw, state: dict, link: str, check_name: str):
             update_cnt += 1
 
             del outcome["update"]
+        except requests.RequestException as e:
+            # "update" is still set: retried at the next refresh
+            log('Update failed, will retry', str(e))
         finally:
             log_end_sec()
 
@@ -261,6 +265,9 @@ def _patch_state_update(pw, state: dict, link: str, check_name: str):
             update_cnt += 1
 
             del outcome["update"]
+        except requests.RequestException as e:
+            # "update" is still set: retried at the next refresh
+            log('Update failed, will retry', str(e))
         finally:
             log_end_sec()
     if update_cnt:
