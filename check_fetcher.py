@@ -8,7 +8,7 @@ import os
 
 from core import NIPA_DIR
 from core import log_init
-from pw import Patchwork
+from pw import Patchwork, pw_date
 
 
 def load_old_db(tgt_json):
@@ -61,7 +61,7 @@ def main():
     check_updates = 0
     seen_pids = set()
     for p in json_resp:
-        pdate = datetime.datetime.fromisoformat(p["date"])
+        pdate = pw_date(p["date"])
         hours_old = (now - pdate).total_seconds() // 3600
         # Checks won't get updated after 2+ days, so if the state is the same - skip
         if hours_old > expect_checks_stable_hours and \
@@ -77,10 +77,11 @@ def main():
                 check_updates += 1
                 continue
             seen_checks.add(c["context"])
+            cdate = pw_date(c["date"]).isoformat()
 
             info = {
                 "id": p["id"],
-                "date": p["date"],
+                "date": pdate.isoformat(),
                 "author": p["submitter"]["name"],
                 "author_id": p["submitter"]["id"],
                 "state": p["state"],
@@ -88,14 +89,14 @@ def main():
                 "check": c["context"],
                 "result": c["state"],
                 "description": c["description"],
-                "check-date": c["date"]
+                "check-date": cdate
             }
             jdb.append(info)
 
             info = {
-                "date": p["date"],
+                "date": pdate.isoformat(),
                 "check": c["context"],
-                "check-date": c["date"]
+                "check-date": cdate
             }
             jdb_status.append(info)
 
@@ -108,7 +109,7 @@ def main():
     horizon_gc = 0
     old_stayed = 0
     for row in old_db:
-        pdate = datetime.datetime.fromisoformat(row["date"])
+        pdate = pw_date(row["date"])
         days_old = (now - pdate).days
         if days_old > retain_history_days:
             horizon_gc += 1
@@ -117,6 +118,10 @@ def main():
             skipped += 1
             continue
         old_stayed += 1
+        # Same format as the new rows: entries added after the Patchwork upgrade had a 'Z'
+        row["date"] = pdate.isoformat()
+        if row.get("check-date"):
+            row["check-date"] = pw_date(row["check-date"]).isoformat()
         new_db.append(row)
     new_db += jdb
     print(f'Old db: {len(old_db)}, retained: {old_stayed}')

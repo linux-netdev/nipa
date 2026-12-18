@@ -21,7 +21,7 @@ from core import NIPA_DIR
 from core import Maintainers, Person
 from core import log, log_open_sec, log_end_sec, log_init
 from core import Tree
-from pw import Patchwork
+from pw import Patchwork, pw_date
 
 
 should_stop = False
@@ -545,7 +545,7 @@ class PwSeries:
         return max(counts, key=counts.get)
 
     def date(self):
-        return datetime.datetime.fromisoformat(self.json['date'])
+        return pw_date(self.json['date'])
 
     def age(self):
         return datetime.datetime.now() - self.date()

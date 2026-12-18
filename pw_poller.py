@@ -20,7 +20,7 @@ from core import NipaLifetime
 from core import log, log_open_sec, log_end_sec, log_init
 from core import Tester
 from core import Tree
-from pw import Patchwork
+from pw import Patchwork, pw_date
 from pw import PwSeries
 import core
 
@@ -354,7 +354,7 @@ class PwPoller:
                 log(f"Loaded {len(json_resp)} series", "")
 
                 # Advance the time by 1 usec, pw does >= for time comparison
-                since  = datetime.datetime.fromisoformat(since)
+                since  = pw_date(since)
                 since += datetime.timedelta(microseconds=1)
                 since  = since.isoformat()
 
