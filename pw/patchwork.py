@@ -29,6 +29,11 @@ class PatchworkPostException(Exception):
     pass
 
 
+def pw_date(date):
+    # Dates are in UTC, keep them naive: newer Patchwork versions append a 'Z'
+    return datetime.datetime.fromisoformat(date).replace(tzinfo=None)
+
+
 class Patchwork(object):
     def __init__(self, config):
         self._session = requests.Session()

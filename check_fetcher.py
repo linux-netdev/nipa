@@ -8,7 +8,7 @@ import os
 
 from core import NIPA_DIR
 from core import log_init
-from pw import Patchwork
+from pw import Patchwork, pw_date
 
 
 def load_old_db(tgt_json):
@@ -61,7 +61,7 @@ def main():
     check_updates = 0
     seen_pids = set()
     for p in json_resp:
-        pdate = datetime.datetime.fromisoformat(p["date"])
+        pdate = pw_date(p["date"])
         hours_old = (now - pdate).total_seconds() // 3600
         # Checks won't get updated after 2+ days, so if the state is the same - skip
         if hours_old > expect_checks_stable_hours and \
@@ -108,7 +108,7 @@ def main():
     horizon_gc = 0
     old_stayed = 0
     for row in old_db:
-        pdate = datetime.datetime.fromisoformat(row["date"])
+        pdate = pw_date(row["date"])
         days_old = (now - pdate).days
         if days_old > retain_history_days:
             horizon_gc += 1
