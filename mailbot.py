@@ -692,7 +692,7 @@ def do_mail_delayed(msg, pw, dr):
     print('', 'Subject:', msg.get('Subject'))
     print('', 'From:', msg.get('From'))
 
-    if not msg.user_authorized(pw) and not msg.auto_actions():
+    if not msg.user_authorized(pw) and not msg.auto_actions() and not msg.self_reply(pw):
         print('', '', 'INFO: not an authorized user, skip')
         return
     print('', 'Authorized:', msg.user_authorized())
@@ -724,7 +724,13 @@ def check_new(tree, pw, dr):
     hashes = hashes.split()
     for h in hashes:
         tree.git(['checkout', h])
-        do_mail_file(os.path.join(tree.path, 'm'), pw, dr)
+        msg_path = os.path.join(tree.path, 'm')
+        try:
+            do_mail_file(msg_path, pw, dr)
+        except requests.RequestException as e:
+            print('', 'ERROR: request failure, retry in an hour:', e)
+            when = datetime.datetime.now() + datetime.timedelta(hours=1)
+            delay_actions.append((when, MlEmail(msg_path), ))
 
 
 def config_list(section, option):
@@ -801,7 +807,10 @@ def main():
         while len(delay_actions) and (delay_actions[0][0] - req_time).total_seconds() < 0:
             msg = delay_actions[0][1]
             delay_actions = delay_actions[1:]
-            do_mail_delayed(msg, pw, dr)
+            try:
+                do_mail_delayed(msg, pw, dr)
+            except requests.RequestException as e:
+                print('', 'ERROR: request failure for a delayed message, dropped:', e)
 
         secs = 120 - (datetime.datetime.now() - req_time).total_seconds()
         while secs > 0 and not should_stop:
