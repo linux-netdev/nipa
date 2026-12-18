@@ -77,10 +77,11 @@ def main():
                 check_updates += 1
                 continue
             seen_checks.add(c["context"])
+            cdate = pw_date(c["date"]).isoformat()
 
             info = {
                 "id": p["id"],
-                "date": p["date"],
+                "date": pdate.isoformat(),
                 "author": p["submitter"]["name"],
                 "author_id": p["submitter"]["id"],
                 "state": p["state"],
@@ -88,14 +89,14 @@ def main():
                 "check": c["context"],
                 "result": c["state"],
                 "description": c["description"],
-                "check-date": c["date"]
+                "check-date": cdate
             }
             jdb.append(info)
 
             info = {
-                "date": p["date"],
+                "date": pdate.isoformat(),
                 "check": c["context"],
-                "check-date": c["date"]
+                "check-date": cdate
             }
             jdb_status.append(info)
 
@@ -117,6 +118,10 @@ def main():
             skipped += 1
             continue
         old_stayed += 1
+        # Same format as the new rows: entries added after the Patchwork upgrade had a 'Z'
+        row["date"] = pdate.isoformat()
+        if row.get("check-date"):
+            row["check-date"] = pw_date(row["check-date"]).isoformat()
         new_db.append(row)
     new_db += jdb
     print(f'Old db: {len(old_db)}, retained: {old_stayed}')
