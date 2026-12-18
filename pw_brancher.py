@@ -12,7 +12,7 @@ import time
 from core import NIPA_DIR
 from core import log, log_open_sec, log_end_sec, log_init
 from core import Tree, Patch, PatchApplyError, PullError
-from pw import Patchwork
+from pw import Patchwork, PatchworkMboxException
 
 """
 Config:
@@ -224,11 +224,13 @@ def apply_pending_patches(pw, config, tree, branch_name) -> tuple[list, list]:
             log_open_sec("Applying: " + entry["series"][0]["name"])
             seen_series.add(series_id)
             mbox_url = entry["series"][0]["mbox"]
-            data = pw.get_mbox_direct(mbox_url)
-            p = Patch(data)
             try:
-                tree.apply(p)
+                data = pw.get_mbox_direct(mbox_url)
+                tree.apply(Patch(data))
                 applied_series.add(series_id)
+            except PatchworkMboxException as e:
+                # Not a conflict: no check, to try again with the next branch
+                log("Failed to download the series, skip", str(e))
             except PatchApplyError as e:
                 pwe_set_apply_error(pw, entry, check_name, branch_name, desc, e,
                                     series_id)

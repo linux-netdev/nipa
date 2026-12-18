@@ -29,6 +29,10 @@ class PatchworkPostException(Exception):
     pass
 
 
+class PatchworkMboxException(Exception):
+    pass
+
+
 class Patchwork(object):
     def __init__(self, config):
         self._session = requests.Session()
@@ -137,11 +141,15 @@ class Patchwork(object):
         return self._get(f'{object_type}/?msgid={msgid}&project={self._project}', api='').json()
 
     def get_mbox_direct(self, url):
-        return self._request(url).content.decode()
+        ret = self._request(url)
+        # Do not return an error page as if it was an mbox
+        if not ret.ok:
+            raise PatchworkMboxException(f"{ret.status_code} {ret.reason}: {url}")
+        return ret.content.decode()
 
     def get_mbox(self, object_type, identifier):
         url = f'{self._proto}{self.server}/{object_type}/{identifier}/mbox/'
-        return self._request(url).content.decode()
+        return self.get_mbox_direct(url)
 
     def _get(self, req, api='1.1'):
         if api:
