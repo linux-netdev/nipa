@@ -21,7 +21,7 @@ from core import NIPA_DIR
 from core import Maintainers, Person
 from core import log, log_open_sec, log_end_sec, log_init
 from core import Tree
-from pw import Patchwork
+from pw import Patchwork, PatchworkMboxException
 
 
 should_stop = False
@@ -285,6 +285,7 @@ class MlEmail:
         self._series_author = None
         self._series_author_addrs = set()
         self._authorized = None
+        self._authorized_failure = None
 
     def __eq__(self, other):
         return True
@@ -336,7 +337,18 @@ class MlEmail:
             print('', '', 'Maintainer:', 'not checking, no series id')
             self._authorized = False
             return
-        mbox = pw.get_mbox('series', series_id)
+        try:
+            mbox = pw.get_mbox('series', series_id)
+        except PatchworkMboxException as e:
+            print('', '', 'Maintainer:', 'failed to get the series:', str(e))
+            if self._authorized_failure is None:
+                self._authorized_failure = datetime.datetime.now()
+            # Left unknown to check again later, see auth_delayed()
+            if datetime.datetime.now() - self._authorized_failure < datetime.timedelta(hours=24):
+                return
+            print('', '', 'Maintainer:', 'giving up, not authorized')
+            self._authorized = False
+            return
         file_names = set()
         for line in mbox.split('\n'):
             if not line.startswith('--- a/') and not line.startswith('+++ b/'):
@@ -659,6 +671,14 @@ def do_mail(msg, pw, dr):
             print('', '', "ERROR: failed doc search:", act)
 
 
+def auth_delayed(msg, pw):
+    if msg.user_authorized(pw) is not None:
+        return False
+    print('', '', 'INFO: failed to check if the user is authorized, delaying')
+    delay_actions.append((datetime.datetime.now() + datetime.timedelta(hours=1), msg, ))
+    return True
+
+
 def do_mail_file(msg_path, pw, dr):
     msg = MlEmail(msg_path)
 
@@ -670,6 +690,8 @@ def do_mail_file(msg_path, pw, dr):
     print('', 'Subject:', msg.get('Subject'))
     print('', 'From:', msg.get('From'))
 
+    if auth_delayed(msg, pw):
+        return
     if not msg.user_authorized(pw) and not msg.auto_actions() and not msg.self_reply(pw):
         print('', '', 'INFO: not an authorized user, skip')
         return
@@ -692,6 +714,8 @@ def do_mail_delayed(msg, pw, dr):
     print('', 'Subject:', msg.get('Subject'))
     print('', 'From:', msg.get('From'))
 
+    if auth_delayed(msg, pw):
+        return
     if not msg.user_authorized(pw) and not msg.auto_actions():
         print('', '', 'INFO: not an authorized user, skip')
         return

@@ -20,7 +20,7 @@ from core import NipaLifetime
 from core import log, log_open_sec, log_end_sec, log_init
 from core import Tester
 from core import Tree
-from pw import Patchwork
+from pw import Patchwork, PatchworkMboxException
 from pw import PwSeries
 import core
 
@@ -116,6 +116,8 @@ class PwPoller:
         self._state = {
             'last_event_ts': (datetime.datetime.now() -
                               datetime.timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M:%S'),
+            # Series ID -> time of the first failure to download it
+            'mbox_retry': {},
         }
         self.init_state_from_disk()
 
@@ -246,6 +248,29 @@ class PwPoller:
         finally:
             log_end_sec()
 
+    def _process_new_series(self, pw_series) -> None:
+        series_id = str(pw_series['id'])
+        try:
+            self.process_series(pw_series)
+        except IncompleteSeries:
+            # didn't make it to the list fully, patchwork
+            # shouldn't have had this event at all though
+            pass
+        except PatchworkMboxException as e:
+            log(f"Failed to download series {series_id}, will retry", str(e))
+            self._state['mbox_retry'].setdefault(series_id, datetime.datetime.now().isoformat())
+            return
+        self._state['mbox_retry'].pop(series_id, None)
+
+    def _retry_failed_series(self) -> None:
+        for series_id, first_failure in list(self._state['mbox_retry'].items()):
+            if datetime.datetime.now() - datetime.datetime.fromisoformat(first_failure) > \
+               datetime.timedelta(hours=24):
+                log(f"Giving up on series {series_id}, failing since {first_failure}", "")
+                del self._state['mbox_retry'][series_id]
+                continue
+            self._process_new_series(self._pw.get("series", series_id))
+
     def _start_lock_sock(self, config) -> None:
         socket_path = config.get('poller', 'local_sock_path', fallback=None)
         if not socket_path:
@@ -358,13 +383,9 @@ class PwPoller:
                 since += datetime.timedelta(microseconds=1)
                 since  = since.isoformat()
 
+                self._retry_failed_series()
                 for pw_series in json_resp:
-                    try:
-                        self.process_series(pw_series)
-                    except IncompleteSeries:
-                        # didn't make it to the list fully, patchwork
-                        # shouldn't have had this event at all though
-                        pass
+                    self._process_new_series(pw_series)
 
                 self._check_local_sock()
 
