@@ -29,6 +29,10 @@ class PatchworkPostException(Exception):
     pass
 
 
+class PatchworkFetchException(Exception):
+    pass
+
+
 class Patchwork(object):
     def __init__(self, config):
         self._session = requests.Session()
@@ -59,24 +63,38 @@ class Patchwork(object):
             except ValueError:
                 raise Exception("Patchwork project not found", config_project)
 
-    def _request(self, url):
-        core.log_open_sec(f"Patchwork {self.server} request: {url}")
-        start = datetime.datetime.now()
-        core.log("Start", str(start))
+    def _request(self, url, expect_json=True):
+        # Transient errors can return an HTML page instead of JSON: retry for
+        # about 16 min (1, 2, 4, ..., 64 sec, then every 2 min), then give up
+        retries = 14
+        for attempt in range(retries + 1):
+            if attempt:
+                delay = min(2 ** (attempt - 1), 120)
+                core.log(f"Non-JSON response, retrying in {delay} sec")
+                time.sleep(delay)
 
-        try:
-            ret = self._session.get(url)
-            core.log("Response", ret)
+            core.log_open_sec(f"Patchwork {self.server} request: {url}")
+            start = datetime.datetime.now()
+            core.log("Start", str(start))
+
+            valid = True
             try:
-                core.log("Response data", ret.json())
-            except json.decoder.JSONDecodeError:
-                core.log("Response data", ret.content.decode())
-        finally:
-            end = datetime.datetime.now()
-            core.log("Response time GET (sec)", (end - start).total_seconds())
-            core.log_end_sec()
+                ret = self._session.get(url)
+                core.log("Response", ret)
+                try:
+                    core.log("Response data", ret.json())
+                except json.decoder.JSONDecodeError:
+                    core.log("Response data", ret.content.decode())
+                    valid = not expect_json
+            finally:
+                end = datetime.datetime.now()
+                core.log("Response time GET (sec)", (end - start).total_seconds())
+                core.log_end_sec()
 
-        return ret
+            if valid:
+                return ret
+
+        raise PatchworkFetchException("Non-JSON response", url, ret)
 
     def request(self, url):
         return self._request(url).json()
@@ -137,11 +155,11 @@ class Patchwork(object):
         return self._get(f'{object_type}/?msgid={msgid}&project={self._project}', api='').json()
 
     def get_mbox_direct(self, url):
-        return self._request(url).content.decode()
+        return self._request(url, expect_json=False).content.decode()
 
     def get_mbox(self, object_type, identifier):
         url = f'{self._proto}{self.server}/{object_type}/{identifier}/mbox/'
-        return self._request(url).content.decode()
+        return self._request(url, expect_json=False).content.decode()
 
     def _get(self, req, api='1.1'):
         if api:
